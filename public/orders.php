@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../src/helpers.php';
+
+// Оставляем только это!
+$page = filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT);
+if (!$page || $page < 1) {
+    $page = 1;
+}
 ?>
 <!DOCTYPE html>
 <html lang="ru">
@@ -8,19 +14,6 @@ require_once __DIR__ . '/../src/helpers.php';
     <meta charset="UTF-8">
     <title>Мои заказы — Магазин</title>
     <link rel="stylesheet" href="styles.css">
-    <style>
-        /* Добавим стили для карточек заказов (если их нет в styles.css) */
-        .order-card { background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; margin-bottom: 20px; overflow: hidden; }
-        .order-header { background: #f9f9f9; padding: 15px 20px; border-bottom: 1px solid #e5e5e5; display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: #444; }
-        .order-items { padding: 15px 20px; }
-        .order-item { display: flex; align-items: center; gap: 15px; margin-bottom: 15px; }
-        .order-item:last-child { margin-bottom: 0; }
-        .order-item img { width: 50px; height: 50px; object-fit: cover; border-radius: 4px; border: 1px solid #eee; }
-        .order-item .no-img { width: 50px; height: 50px; background: #eee; border-radius: 4px; }
-        .order-item-info { flex-grow: 1; }
-        .order-item-name { font-size: 15px; font-weight: 500; color: #222; }
-        .order-item-qty { font-size: 13px; color: #777; margin-top: 3px; }
-    </style>
 </head>
 <body>
     <?php include __DIR__ . '/_header.php'; ?>
@@ -32,35 +25,57 @@ require_once __DIR__ . '/../src/helpers.php';
         <div id="orders-container">
             <p>Загрузка...</p>
         </div>
+        
+        <!-- Блок пагинации (изначально скрыт) -->
+        <div id="pagination-container" class="pagination" style="display: none;"></div>
     </div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const token = localStorage.getItem('auth_token');
     const container = document.getElementById('orders-container');
+    const paginationContainer = document.getElementById('pagination-container');
 
     if (!token) {
         window.location.href = 'login.php';
         return;
     }
 
-    async function loadAllOrders() {
+    // Получаем номер страницы из URL с защитой от мусора
+    const urlParams = new URLSearchParams(window.location.search);
+    let currentPage = parseInt(urlParams.get('page'));
+    
+    // Если это не число или число меньше 1 — ставим 1
+    if (isNaN(currentPage) || currentPage < 1) {
+        currentPage = 1;
+    }
+
+        async function loadOrders(page) {
         try {
-            // Запрашиваем все заказы (без limit)
-            const res = await fetch('api/user_orders.php', {
+            container.innerHTML = '<p>Загрузка...</p>';
+            const res = await fetch(`api/user_orders.php?page=${page}&limit=10`, {
                 headers: { 'X-Auth-Token': token }
             });
-            const orders = await res.json();
+            const data = await res.json();
 
-            if (!res.ok) throw new Error(orders.error || 'Ошибка');
+            if (!res.ok) throw new Error(data.error || 'Ошибка');
 
-            if (orders.length === 0) {
+            // 1. СНАЧАЛА ПРОВЕРЯЕМ, СУЩЕСТВУЕТ ЛИ ТАКАЯ СТРАНИЦА
+            // Если запрошена страница 999, а всего страниц 2, делаем редирект
+            if (page > data.pages && data.pages > 0) {
+                window.location.href = 'orders.php?page=1';
+                return;
+            }
+
+            // 2. ТЕПЕРЬ ПРОВЕРЯЕМ, ЕСТЬ ЛИ ЗАКАЗЫ (только для существующих страниц)
+            if (data.items.length === 0) {
                 container.innerHTML = '<p style="color: #666;">У вас пока нет оплаченных заказов.</p>';
+                paginationContainer.style.display = 'none';
                 return;
             }
 
             let html = '';
-            orders.forEach(order => {
+            data.items.forEach(order => {
                 const date = new Date(order.created_at).toLocaleDateString('ru-RU', {
                     day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
                 });
@@ -90,13 +105,74 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             container.innerHTML = html;
+
+            // Рисуем пагинацию
+            renderPagination(data.page, data.pages);
+
         } catch (e) {
             container.innerHTML = '<p style="color: red;">Не удалось загрузить заказы.</p>';
             console.error(e);
         }
     }
 
-    loadAllOrders();
+    function renderPagination(currentPage, totalPages) {
+        if (totalPages <= 1) {
+            paginationContainer.style.display = 'none';
+            return;
+        }
+
+        paginationContainer.style.display = 'flex';
+        let html = '';
+
+        // Назад
+        if (currentPage > 1) {
+            html += `<a href="?page=${currentPage - 1}" class="page-link nav-link">&larr; Назад</a>`;
+        } else {
+            html += `<span class="page-link nav-link disabled">&larr; Назад</span>`;
+        }
+
+        // Первая
+        html += `<a href="?page=1" class="page-link ${currentPage === 1 ? 'active' : ''}">1</a>`;
+
+        if (currentPage > 3) html += `<span class="page-dots">...</span>`;
+
+        // Поле ввода
+        html += `
+            <div class="page-input-wrap">
+                <input type="number" id="page-input" class="page-input" min="1" max="${totalPages}" value="${currentPage}">
+                <span class="page-total">из ${totalPages}</span>
+            </div>
+        `;
+
+        if (currentPage < totalPages - 2) html += `<span class="page-dots">...</span>`;
+
+        // Последняя
+        html += `<a href="?page=${totalPages}" class="page-link ${currentPage === totalPages ? 'active' : ''}">${totalPages}</a>`;
+
+        // Вперед
+        if (currentPage < totalPages) {
+            html += `<a href="?page=${currentPage + 1}" class="page-link nav-link">Вперед &rarr;</a>`;
+        } else {
+            html += `<span class="page-link nav-link disabled">Вперед &rarr;</span>`;
+        }
+
+        paginationContainer.innerHTML = html;
+
+        // Обработка Enter в поле ввода страницы
+        const pageInput = document.getElementById('page-input');
+        if (pageInput) {
+            pageInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    const page = parseInt(pageInput.value);
+                    if (page >= 1 && page <= totalPages) {
+                        window.location.href = `?page=${page}`;
+                    }
+                }
+            });
+        }
+    }
+
+    loadOrders(currentPage);
 });
 </script>
 </body>

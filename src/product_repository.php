@@ -570,3 +570,13 @@ function getUserOrders(int $userId, ?int $limit = null, int $offset = 0): array
 
     return $result;
 }
+
+/**
+ * Считает общее количество оплаченных заказов пользователя
+ */
+function getUserOrdersCount(int $userId): int
+{
+    $stmt = db()->prepare("SELECT COUNT(*) FROM orders WHERE user_id = :user_id AND status = 'paid'");
+    $stmt->execute([':user_id' => $userId]);
+    return (int)$stmt->fetchColumn();
+}

@@ -9,17 +9,35 @@ header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Headers: Content-Type, X-Auth-Token');
 
 $user = requireAuth();
-$userId = $user['sub'];
+$userId = (int)$user['sub'];
 
-// Если передан параметр limit — ограничиваем количество
+// Настройки пагинации
 $limit = filter_input(INPUT_GET, 'limit', FILTER_VALIDATE_INT);
 if (!$limit || $limit < 1) {
-    $limit = null; // Если не передан — грузим все
+    $limit = 10; // По умолчанию 10 (для страницы orders.php)
 }
 
+$page = filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT);
+if (!$page || $page < 1) {
+    $page = 1;
+}
+$offset = ($page - 1) * $limit;
+
 try {
-    $orders = getUserOrders((int)$userId, $limit);
-    echo json_encode($orders, JSON_UNESCAPED_UNICODE);
+    // Получаем общее количество заказов
+    $total = getUserOrdersCount($userId);
+    
+    // Получаем заказы для текущей страницы
+    $orders = getUserOrders($userId, $limit, $offset);
+    
+    // Возвращаем JSON с данными и мета-информацией для пагинации
+    echo json_encode([
+        'items' => $orders,
+        'total' => $total,
+        'page' => $page,
+        'pages' => ceil($total / $limit)
+    ], JSON_UNESCAPED_UNICODE);
+    
 } catch (Throwable $e) {
     http_response_code(500);
     error_log((string)$e);

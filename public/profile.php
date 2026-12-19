@@ -153,31 +153,57 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 	
-    // --- Загрузка истории заказов (только 2 последних) ---
+        // --- Загрузка истории заказов ---
     const ordersContainer = document.getElementById('orders-container');
     
     async function loadOrders() {
         try {
-            // Запрашиваем только 2 заказа
-            const res = await fetch('api/user_orders.php?limit=2', {
+            let token = localStorage.getItem('auth_token');
+            const userId = localStorage.getItem('auth_user_id');
+
+            // ПЕРВЫЙ ЗАПРОС
+            let res = await fetch('api/user_orders.php?limit=2', {
                 headers: { 'X-Auth-Token': token }
             });
-            const orders = await res.json();
 
-            if (!res.ok) throw new Error(orders.error || 'Ошибка загрузки');
+            // Если токен истек (401), пробуем его обновить
+            if (res.status === 401 && userId) {
+                console.log("Токен истек, обновляем...");
+                const refreshRes = await fetch('api/refresh_token.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: userId })
+                });
+                
+                if (refreshRes.ok) {
+                    const refreshData = await refreshRes.json();
+                    token = refreshData.token;
+                    localStorage.setItem('auth_token', token); // Сохраняем новый токен
+                    
+                    // Повторяем запрос с новым токеном
+                    res = await fetch('api/user_orders.php?limit=2', {
+                        headers: { 'X-Auth-Token': token }
+                    });
+                }
+            }
 
-            if (orders.length === 0) {
+            const responseData = await res.json();
+            if (!res.ok) throw new Error(responseData.error || 'Ошибка загрузки');
+
+            const orders = responseData.items;
+
+            if (!orders || orders.length === 0) {
                 ordersContainer.innerHTML = '<p style="color: #666;">У вас пока нет оплаченных заказов.</p>';
                 return;
             }
 
+            // Отрисовка карточек (остается без изменений)
             let html = '';
             orders.forEach(order => {
                 const date = new Date(order.created_at).toLocaleDateString('ru-RU', {
                     day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
                 });
 
-                // Убрали "Заказ #"
                 html += `
                     <div class="order-card">
                         <div class="order-header">
@@ -186,7 +212,6 @@ document.addEventListener('DOMContentLoaded', () => {
                                 ${(order.amount / 100).toLocaleString('ru-RU')} ₽
                             </div>
                         </div>
-                        
                         <div class="order-items">
                             ${order.items.map(item => `
                                 <div class="order-item">
@@ -202,11 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 `;
             });
 
-            // Если заказов больше 2, показываем кнопку "Посмотреть все"
-            // Мы не знаем точное количество, но если пришло 2, значит скорее всего есть еще.
-            // Поэтому всегда показываем кнопку, если есть хотя бы один заказ.
-            // (Или можно запрашивать count в API, но для простоты покажем кнопку при наличии 2 заказов).
-            if (orders.length === 2) {
+            if (responseData.total > 2) {
                 html += `<div style="text-align: right; margin-top: 15px;">
                             <a href="orders.php" class="header-btn" style="background: #fff; color: #0b62c4; border: 1px solid #0b62c4;">Посмотреть все заказы &rarr;</a>
                          </div>`;
