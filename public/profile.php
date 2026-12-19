@@ -41,6 +41,15 @@ require_once __DIR__ . '/../src/helpers.php';
                 <button id="save-address-btn" class="btn-save">Сохранить адрес</button>
                 <span id="address-status" class="status-msg"></span>
             </div>
+			
+			<!-- ИСТОРИЯ ЗАКАЗОВ -->
+            <div class="order-history" style="margin-top: 40px; text-align: left;">
+                <h2 style="border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 20px;">История покупок</h2>
+                
+                <div id="orders-container">
+                    <p>Загрузка истории...</p>
+                </div>
+            </div>
 
             <button id="logout-btn" class="btn-logout" style="margin-top: 30px;">Выйти из профиля</button>
         </div>
@@ -143,7 +152,96 @@ document.addEventListener('DOMContentLoaded', () => {
             statusSpan.style.color = 'red';
         }
     });
+	
+        // --- Загрузка истории заказов ---
+    const ordersContainer = document.getElementById('orders-container');
+    
+    async function loadOrders() {
+        try {
+            let token = localStorage.getItem('auth_token');
+            const userId = localStorage.getItem('auth_user_id');
 
+            // ПЕРВЫЙ ЗАПРОС
+            let res = await fetch('api/user_orders.php?limit=2', {
+                headers: { 'X-Auth-Token': token }
+            });
+
+            // Если токен истек (401), пробуем его обновить
+            if (res.status === 401 && userId) {
+                console.log("Токен истек, обновляем...");
+                const refreshRes = await fetch('api/refresh_token.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: userId })
+                });
+                
+                if (refreshRes.ok) {
+                    const refreshData = await refreshRes.json();
+                    token = refreshData.token;
+                    localStorage.setItem('auth_token', token); // Сохраняем новый токен
+                    
+                    // Повторяем запрос с новым токеном
+                    res = await fetch('api/user_orders.php?limit=2', {
+                        headers: { 'X-Auth-Token': token }
+                    });
+                }
+            }
+
+            const responseData = await res.json();
+            if (!res.ok) throw new Error(responseData.error || 'Ошибка загрузки');
+
+            const orders = responseData.items;
+
+            if (!orders || orders.length === 0) {
+                ordersContainer.innerHTML = '<p style="color: #666;">У вас пока нет оплаченных заказов.</p>';
+                return;
+            }
+
+            // Отрисовка карточек (остается без изменений)
+            let html = '';
+            orders.forEach(order => {
+                const date = new Date(order.created_at).toLocaleDateString('ru-RU', {
+                    day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                });
+
+                html += `
+                    <div class="order-card">
+                        <div class="order-header">
+                            <div>${date}</div>
+                            <div style="font-weight: bold; font-size: 18px;">
+                                ${(order.amount / 100).toLocaleString('ru-RU')} ₽
+                            </div>
+                        </div>
+                        <div class="order-items">
+                            ${order.items.map(item => `
+                                <div class="order-item">
+                                    ${item.image ? `<img src="${item.image}" alt="${item.name}">` : '<div class="no-img"></div>'}
+                                    <div class="order-item-info">
+                                        <div class="order-item-name">${item.name}</div>
+                                        <div class="order-item-qty">${item.quantity} шт. × ${(item.price / 100).toLocaleString('ru-RU')} ₽</div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            });
+
+            if (responseData.total > 2) {
+                html += `<div style="text-align: right; margin-top: 15px;">
+                            <a href="orders.php" class="header-btn" style="background: #fff; color: #0b62c4; border: 1px solid #0b62c4;">Посмотреть все заказы &rarr;</a>
+                         </div>`;
+            }
+
+            ordersContainer.innerHTML = html;
+
+        } catch (e) {
+            ordersContainer.innerHTML = '<p style="color: red;">Не удалось загрузить историю заказов.</p>';
+            console.error(e);
+        }
+    }
+    loadOrders();
+	
     // --- Выход ---
     document.getElementById('logout-btn').addEventListener('click', () => {
         localStorage.removeItem('auth_token');

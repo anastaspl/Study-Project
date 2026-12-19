@@ -80,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
             localStorage.setItem('auth_token', data.token);
             localStorage.setItem('auth_username', data.user.username);
             localStorage.setItem('auth_privilege', data.user.privilege);
+			localStorage.setItem('auth_user_id', data.user.id); // <-- ДОБАВИТЬ ЭТО
 
             // Перекидываем в профиль
             window.location.href = 'profile.php';

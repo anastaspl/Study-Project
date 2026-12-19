@@ -50,11 +50,10 @@ try {
     http_response_code(500);
 	echo json_encode(['error' => 'Internal server error while deleting product']);
     // ВРЕМЕННО выводим саму ошибку в JSON, чтобы понять, в чем дело
-   // echo json_encode([
-   //     'error' => 'Internal server error', 
-   //     'message' => $e->getMessage(),
-   //     'file' => $e->getFile(),
-   //     'line' => $e->getLine()
-   // ]);
-
+    //echo json_encode([
+    //   'error' => 'Internal server error', 
+    //    'message' => $e->getMessage(),
+    //    'file' => $e->getFile(),
+    //    'line' => $e->getLine()
+    //]);
 }

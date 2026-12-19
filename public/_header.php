@@ -7,7 +7,8 @@ if (!function_exists('e')) {
     <div class="container header-inner">
         <a href="index.php" class="site-logo">Мой Магазин</a>
 
-        <div class="header-right">  
+        <div class="header-right">
+            
             <!-- БЛОК ПОИСКА В ШАПКЕ -->
             <div class="header-search-wrap" id="header-search-wrap">
                 <button type="button" id="search-toggle-btn" class="header-search-icon" title="Поиск">

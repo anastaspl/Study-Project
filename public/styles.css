@@ -708,3 +708,69 @@ a:hover { text-decoration: underline; }
         right: -50px;
     }
 }
+
+/* --- История заказов в профиле --- */
+.order-card {
+    background: #fff;
+    border: 1px solid #e5e5e5;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    overflow: hidden;
+}
+
+.order-header {
+    background: #f9f9f9;
+    padding: 15px 20px;
+    border-bottom: 1px solid #e5e5e5;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    color: #444;
+}
+
+.order-items {
+    padding: 15px 20px;
+}
+
+.order-item {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 15px;
+}
+
+.order-item:last-child {
+    margin-bottom: 0;
+}
+
+.order-item img {
+    width: 50px;
+    height: 50px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid #eee;
+}
+
+.order-item .no-img {
+    width: 50px;
+    height: 50px;
+    background: #eee;
+    border-radius: 4px;
+}
+
+.order-item-info {
+    flex-grow: 1;
+}
+
+.order-item-name {
+    font-size: 15px;
+    font-weight: 500;
+    color: #222;
+}
+
+.order-item-qty {
+    font-size: 13px;
+    color: #777;
+    margin-top: 3px;
+}
