@@ -495,3 +495,78 @@ function searchProducts(string $query, string $sort, int $limit, int $offset, ?i
 
     return ['items' => $items, 'total' => $total];
 }
+
+/**
+ * Получает историю оплаченных заказов пользователя.
+ * Возвращает массив заказов, где у каждого заказа есть список товаров.
+ */
+/**
+ * Получает историю оплаченных заказов пользователя.
+ */
+function getUserOrders(int $userId, ?int $limit = null, int $offset = 0): array
+{
+    $pdo = db();
+
+    // 1. Получаем сами заказы (только оплаченные)
+    $sql = "SELECT id, amount, address, created_at 
+            FROM orders 
+            WHERE user_id = :user_id AND status = 'paid'
+            ORDER BY created_at DESC";
+            
+    if ($limit !== null) {
+        $sql .= " LIMIT :limit OFFSET :offset";
+    }
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+    if ($limit !== null) {
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+    }
+    $stmt->execute();
+    $orders = $stmt->fetchAll();
+
+    if (empty($orders)) {
+        return [];
+    }
+
+    // 2. Для каждого заказа получаем список товаров
+    $orderIds = array_column($orders, 'id');
+    $inQuery = implode(',', array_fill(0, count($orderIds), '?'));
+
+    $stmt = $pdo->prepare("
+        SELECT 
+            oi.order_id, 
+            oi.quantity, 
+            oi.price, 
+            g.name AS goods_name,
+            p.img AS main_image
+        FROM order_items oi
+        INNER JOIN goods_item g ON g.id = oi.goods_id
+        LEFT JOIN goods_main_img mi ON mi.goods_id = g.id
+        LEFT JOIN goods_photo p ON p.id = mi.img_id
+        WHERE oi.order_id IN ($inQuery)
+    ");
+    $stmt->execute($orderIds);
+    $items = $stmt->fetchAll();
+
+    // 3. Группируем товары по ID заказа
+    $itemsByOrder = [];
+    foreach ($items as $item) {
+        $itemsByOrder[$item['order_id']][] = [
+            'name' => $item['goods_name'],
+            'quantity' => (int)$item['quantity'],
+            'price' => (int)$item['price'],
+            'image' => $item['main_image']
+        ];
+    }
+
+    // 4. Собираем финальный массив
+    $result = [];
+    foreach ($orders as $order) {
+        $order['items'] = $itemsByOrder[$order['id']] ?? [];
+        $result[] = $order;
+    }
+
+    return $result;
+}

@@ -41,6 +41,15 @@ require_once __DIR__ . '/../src/helpers.php';
                 <button id="save-address-btn" class="btn-save">Сохранить адрес</button>
                 <span id="address-status" class="status-msg"></span>
             </div>
+			
+			<!-- ИСТОРИЯ ЗАКАЗОВ -->
+            <div class="order-history" style="margin-top: 40px; text-align: left;">
+                <h2 style="border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 20px;">История покупок</h2>
+                
+                <div id="orders-container">
+                    <p>Загрузка истории...</p>
+                </div>
+            </div>
 
             <button id="logout-btn" class="btn-logout" style="margin-top: 30px;">Выйти из профиля</button>
         </div>
@@ -143,7 +152,75 @@ document.addEventListener('DOMContentLoaded', () => {
             statusSpan.style.color = 'red';
         }
     });
+	
+    // --- Загрузка истории заказов (только 2 последних) ---
+    const ordersContainer = document.getElementById('orders-container');
+    
+    async function loadOrders() {
+        try {
+            // Запрашиваем только 2 заказа
+            const res = await fetch('api/user_orders.php?limit=2', {
+                headers: { 'X-Auth-Token': token }
+            });
+            const orders = await res.json();
 
+            if (!res.ok) throw new Error(orders.error || 'Ошибка загрузки');
+
+            if (orders.length === 0) {
+                ordersContainer.innerHTML = '<p style="color: #666;">У вас пока нет оплаченных заказов.</p>';
+                return;
+            }
+
+            let html = '';
+            orders.forEach(order => {
+                const date = new Date(order.created_at).toLocaleDateString('ru-RU', {
+                    day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                });
+
+                // Убрали "Заказ #"
+                html += `
+                    <div class="order-card">
+                        <div class="order-header">
+                            <div>${date}</div>
+                            <div style="font-weight: bold; font-size: 18px;">
+                                ${(order.amount / 100).toLocaleString('ru-RU')} ₽
+                            </div>
+                        </div>
+                        
+                        <div class="order-items">
+                            ${order.items.map(item => `
+                                <div class="order-item">
+                                    ${item.image ? `<img src="${item.image}" alt="${item.name}">` : '<div class="no-img"></div>'}
+                                    <div class="order-item-info">
+                                        <div class="order-item-name">${item.name}</div>
+                                        <div class="order-item-qty">${item.quantity} шт. × ${(item.price / 100).toLocaleString('ru-RU')} ₽</div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            });
+
+            // Если заказов больше 2, показываем кнопку "Посмотреть все"
+            // Мы не знаем точное количество, но если пришло 2, значит скорее всего есть еще.
+            // Поэтому всегда показываем кнопку, если есть хотя бы один заказ.
+            // (Или можно запрашивать count в API, но для простоты покажем кнопку при наличии 2 заказов).
+            if (orders.length === 2) {
+                html += `<div style="text-align: right; margin-top: 15px;">
+                            <a href="orders.php" class="header-btn" style="background: #fff; color: #0b62c4; border: 1px solid #0b62c4;">Посмотреть все заказы &rarr;</a>
+                         </div>`;
+            }
+
+            ordersContainer.innerHTML = html;
+
+        } catch (e) {
+            ordersContainer.innerHTML = '<p style="color: red;">Не удалось загрузить историю заказов.</p>';
+            console.error(e);
+        }
+    }
+    loadOrders();
+	
     // --- Выход ---
     document.getElementById('logout-btn').addEventListener('click', () => {
         localStorage.removeItem('auth_token');

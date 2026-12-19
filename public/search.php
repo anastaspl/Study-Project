@@ -99,6 +99,7 @@ $selectedCategories = $_GET['categories'] ?? [];
         <?php endif; ?>
     </div>
 
+    <!-- СКРИПТЫ (НЕ ТРОНУТЫ) -->
     <script>
         const allProducts = <?= json_encode($allProductNames, JSON_UNESCAPED_UNICODE) ?>;
     </script>
