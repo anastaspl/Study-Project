@@ -1,0 +1,4 @@
+# .gitignore
+src/db.php
+.env
+readme.txt
